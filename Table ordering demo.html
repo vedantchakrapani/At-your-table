@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Table ordering demo</title>
+<meta name="claude:search" content="A demo of restaurant table ordering by QR code or NFC card. A customer picks dishes and places an order for a table, and a kitchen screen lists orders and moves them from new to served.">
+<style>
+:root{--bg:#f3f7f4;--fg:#14281f;--card:#fff;--line:#c9d8cf;--go:#0d6b4f;--on:#fff;--hi:#f2b705;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#0f1c16;--fg:#e8f1ec;--card:#172920;--line:#2e473a;--go:#4cc79c;--on:#08130e}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#0f1c16;--fg:#e8f1ec;--card:#172920;--line:#2e473a;--go:#4cc79c;--on:#08130e}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.45 system-ui,sans-serif}
+main{max-width:520px;margin:auto;padding:16px}
+nav{display:flex;gap:8px}nav a{flex:1;text-align:center;padding:10px;border-bottom:3px solid var(--line);color:inherit;text-decoration:none}
+nav a[aria-current]{border-color:var(--go);font-weight:700}
+h1{font-size:1.6rem;margin:18px 0 8px}
+.row,.ticket{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--line)}
+.ticket{display:block;background:var(--card);border:0;border-left:6px solid var(--hi);padding:12px;margin:12px 0}
+button,select{font:inherit;border:1px solid var(--go);border-radius:6px;padding:8px 14px;background:var(--card);color:var(--fg)}
+button.main{background:var(--go);color:var(--on);width:100%;margin-top:16px;padding:14px}
+button:disabled{opacity:.4}
+.qty{display:flex;align-items:center;gap:10px;white-space:nowrap}
+</style></head><body><main>
+<div id="app"></div></main>
+<script>
+const menu=[["Masala dosa",90],["Paneer tikka",180],["Veg biryani",160],["Butter naan",45],["Masala chai",25],["Sweet lassi",60]];
+let staff=false,cart={},table=4,note="",orders=[];
+let mine=[];try{mine=JSON.parse(localStorage.getItem("mine"))||[]}catch(e){}
+function status(o){
+ if(o.s===0)return "Waiting for the restaurant to accept";
+ if(o.s===1){return `Accepted. Your food arrives in <span data-due="${o.due}"></span>`}
+ if(o.early)return "Your order has arrived early";
+ return o.s===2?"Your food is ready":"Served. Enjoy your meal";
+}
+function tick(){document.querySelectorAll("[data-due]").forEach(e=>{const s=Math.max(0,Math.ceil((e.dataset.due-Date.now())/1000));e.textContent=s?Math.floor(s/60)+":"+String(s%60).padStart(2,"0"):"a moment"})}
+setInterval(tick,1000);
+try{staff=localStorage.getItem("staff")==="1"}catch(e){}
+function load(){try{orders=JSON.parse(localStorage.getItem("orders"))||[]}catch(e){}}
+function save(){try{localStorage.setItem("orders",JSON.stringify(orders))}catch(e){}}
+const steps=["New","Cooking","Ready","Served"],actions=["Accept order","Mark ready","Mark served"];
+function draw(){
+ const k=location.hash==="#kitchen";
+ document.querySelectorAll("nav a").forEach(a=>a.hash===(k?"#kitchen":"#menu")?a.setAttribute("aria-current","page"):a.removeAttribute("aria-current"));
+ let h;
+ if(k&&!staff){
+  h='<h1>Staff login</h1><p><label>Login ID<br><input id="uid" autocomplete="username"></label></p><p><label>Password<br><input id="pin" type="password" autocomplete="current-password"></label></p><p><label><input id="keep" type="checkbox"> Keep me signed in on this device</label></p><button class="main" id="unlock">Log in</button><p id="err" role="status">Demo login: staff / 1234</p>';
+ }else if(k){
+  h='<h1>Orders</h1><button id="out">Log out</button>'+(orders.length?orders.map((o,i)=>`<div class="ticket"><b>Table ${o.table}, ${steps[o.s]}</b>${o.extra?" (extra items)":""}${o.moved?` (moved from table ${o.moved})`:""}<div>${o.items.join("<br>")}</div><div>Total ₹${o.total}</div>${o.s===0?[10,20,30].map(m=>`<button data-next="${i}" data-min="${m}">Accept, ${m} min</button>`).join(" "):o.s<3?`<button data-next="${i}">${actions[o.s]}</button>`:""}</div>`).reverse().join(""):"<p>No orders yet. Place one from the customer menu.</p>");
+ }else{
+  const my=orders.filter(o=>mine.includes(o.id)&&Date.now()-o.id<108e5),open=my.filter(o=>o.s<3);
+  if(my.length)table=my[my.length-1].table;
+  const total=menu.reduce((t,m,i)=>t+m[1]*(cart[i]||0),0);
+  const show=my.filter(o=>o.s<3||Date.now()-o.done<3e5),cards=show.map(o=>`<div class="ticket" role="status"><b>${status(o)}</b><div>${o.items.join(", ")}</div><div>Table ${o.table}</div>${o.s<3?`<label>Wrong table? Change to <select data-move><option value="">Choose table</option>${[1,2,3,4,5,6].filter(n=>n!==o.table).map(n=>`<option value="${n}">Table ${n}</option>`).join("")}</select></label>`:""}</div>`).reverse().join("");
+  const menuView=`<label>Table <select id="table" ${my.length?"disabled":""}>${[1,2,3,4,5,6].map(n=>`<option ${n===table?"selected":""}>${n}</option>`).join("")}</select></label>`+
+  menu.map((m,i)=>`<div class="row"><div><b>${m[0]}</b><br>₹${m[1]}</div><div class="qty">${cart[i]?`<button data-i="${i}" data-d="-1" aria-label="Remove one ${m[0]}">−</button>${cart[i]}`:""}<button data-i="${i}" data-d="1" aria-label="Add ${m[0]}">+</button></div></div>`).join("")+
+  `<button class="main" id="place" ${total?"":"disabled"}>Place order, ₹${total}</button><p role="status">${note}</p>`;
+  h="<h1>Demo Café</h1>"+(show.length&&location.hash!=="#add"?cards+`<button class="main" id="more">Add more items</button><p role="status">${note}</p>`:(show.length?'<button id="back">Back to my order</button> ':"")+menuView);
+ }
+ document.getElementById("app").innerHTML=h;tick();
+}
+document.addEventListener("click",e=>{
+ const b=e.target.closest("button");if(!b)return;
+ if(b.id==="unlock"){const v=id=>document.getElementById(id);if(v("uid").value.trim()!=="staff"||v("pin").value!=="1234"){v("err").textContent="Wrong ID or password. Use staff / 1234.";return}staff=true;try{if(v("keep").checked)localStorage.setItem("staff","1")}catch(e){}load()}
+ else if(b.id==="out"){staff=false;try{localStorage.removeItem("staff")}catch(e){}}
+ else if(b.dataset.d){const i=b.dataset.i;cart[i]=Math.max(0,(cart[i]||0)+ +b.dataset.d);note=""}
+ else if(b.id==="place"){
+  load();
+  const picked=menu.map((m,i)=>[m,cart[i]||0]).filter(x=>x[1]);
+  const id=Date.now();mine.push(id);try{localStorage.setItem("mine",JSON.stringify(mine))}catch(e){}
+  orders.push({id,extra:orders.some(o=>mine.includes(o.id)&&o.id!==id&&Date.now()-o.id<108e5),table,s:0,items:picked.map(([m,q])=>q+" × "+m[0]),total:picked.reduce((t,[m,q])=>t+m[1]*q,0)});
+  save();cart={};if(location.hash==="#add")location.hash="menu";note="Order sent for table "+table+". The kitchen has it.";
+ }else if(b.id==="more"){note="";location.hash="add"}
+ else if(b.id==="back"){location.hash="menu"}
+ else if(b.dataset.next){load();const o=orders[b.dataset.next];if(b.dataset.min)o.due=Date.now()+b.dataset.min*60000;o.s++;if(o.s===2)o.early=Date.now()<o.due;if(o.s===3)o.done=Date.now();save()}
+ draw();
+});
+document.addEventListener("change",e=>{if(e.target.id==="table"){table=+e.target.value;return}
+ if(!e.target.hasAttribute("data-move")||!e.target.value)return;
+ table=+e.target.value;load();orders.forEach(o=>{if(mine.includes(o.id)&&o.s<3&&o.table!==table){o.moved=o.table;o.table=table}});save();note="Your order is now for table "+table+".";draw()});
+addEventListener("hashchange",()=>{load();draw()});
+addEventListener("storage",()=>{load();draw()});
+load();draw();
+</script></body></html>
