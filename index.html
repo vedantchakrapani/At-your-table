@@ -42,8 +42,8 @@ body{overflow-x:hidden}
 let menu;const first=[["Masala dosa",90],["Paneer tikka",180],["Veg biryani",160],["Butter naan",45],["Masala chai",25],["Sweet lassi",60]].map((m,i)=>[m[0],m[1],"",i+1]);
 const get=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}};
 // Paste your Supabase Project URL and PUBLISHABLE (anon) key here. Never the secret key.
-const SB_URL="";
-const SB_KEY="";
+const SB_URL="https://jaexikyasyizkaicwssy.supabase.co";
+const SB_KEY="sb_publishable_JKGuSMeDC3wEdhOSTobpuA_u1696-YN";
 const store=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){return false}};
 const kinds={orders:"order",calls:"call",menu:"menu",info:"info"};
 let pending=0,version=0;
