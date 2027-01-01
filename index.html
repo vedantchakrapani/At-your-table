@@ -20,14 +20,66 @@ button:disabled{opacity:.4}
 .fab{position:fixed;right:16px;bottom:calc(16px + env(safe-area-inset-bottom,0px));background:var(--red);border:2px solid var(--yel);border-radius:30px}
 img{max-width:100%;border-radius:8px;margin-top:10px;display:block}
 .price{color:var(--yel)}
+.hero{--s:0;position:relative;height:88vh;margin:-16px calc(50% - 50vw) 0;overflow:hidden;background:#050302}
+.bg{position:absolute;inset:-40px;background:radial-gradient(circle at 20% 25%,#f2c14e55 0 18px,transparent 20px),radial-gradient(circle at 82% 18%,#b3201b88 0 34px,transparent 36px),radial-gradient(circle at 70% 70%,#f2c14e33 0 26px,transparent 28px),#170b08 center/cover;filter:blur(9px) brightness(.6);transform:scale(calc(1 + var(--s)*.35))}
+.light{position:absolute;inset:0;z-index:3;pointer-events:none;background:radial-gradient(ellipse at 50% 55%,#f2a03a2e,transparent 45%,#000d 85%);animation:flick 5s ease-in-out infinite alternate}
+.hero h1{position:absolute;z-index:1;top:14%;width:100%;margin:0;text-align:center;font-size:17vw;line-height:.95;text-transform:uppercase;transform:translateY(calc(var(--s)*120px));animation:rise 1.4s ease-out}
+@media(min-width:520px){.hero h1{font-size:5.5rem}}
+.plate{position:absolute;z-index:2;left:50%;top:40%;width:min(74vw,340px);aspect-ratio:1;border-radius:50%;background:radial-gradient(circle,#c7772a 0 24%,#8c2f12 25% 38%,#e9dccb 40% 60%,#a9988a 62%,#2a1a15 66%);box-shadow:0 40px 60px #000;transform:translate(-50%,calc(var(--s)*-60px)) scale(calc(1 + var(--s)*.3)) rotate(calc(var(--s)*50deg))}
+.hint{position:absolute;z-index:4;bottom:14px;width:100%;text-align:center}
+.explode{--e:0;text-align:center;padding:30px 0 90px}
+.layer{width:230px;height:70px;margin:-48px auto 0;border-radius:50%;box-shadow:0 10px 18px #000a;transform:translateY(calc(var(--e)*var(--k)*52px));position:relative}
+.layer span{position:absolute;left:0;right:0;top:24px;color:#fff;text-shadow:0 1px 4px #000;opacity:var(--e)}
+.thumb{width:64px;height:64px;object-fit:cover;border-radius:12px;border:1px solid var(--yel);margin:0;flex:none}
+.grow{flex:1}.row,.big,.ticket{animation:rise .6s ease-out}
+@keyframes rise{from{opacity:0;translate:0 24px}}@keyframes flick{to{opacity:.75}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important}.hero,.explode{--s:0!important}}
+body{overflow-x:hidden}
+.foot{text-align:center;margin:30px 0 0;font-size:.8rem}.foot button,.link{background:none;border:0;text-decoration:underline;color:var(--yel)}
+.veil{position:fixed;inset:0;z-index:30;background:#000c;display:grid;place-items:center;padding:20px}.veil>div{background:var(--card);border:1px solid var(--yel);border-radius:14px;padding:20px;max-width:360px}
 </style></head><body><main id="app"></main>
 <script>
-const menu=[["Masala dosa",90],["Paneer tikka",180],["Veg biryani",160],["Butter naan",45],["Masala chai",25],["Sweet lassi",60]];
+let menu;const first=[["Masala dosa",90],["Paneer tikka",180],["Veg biryani",160],["Butter naan",45],["Masala chai",25],["Sweet lassi",60]].map((m,i)=>[m[0],m[1],"",i+1]);
 const get=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}};
-const put=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){return false}};
+// Paste your Supabase Project URL and PUBLISHABLE (anon) key here. Never the secret key.
+const SB_URL="";
+const SB_KEY="";
+const store=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){return false}};
+const kinds={orders:"order",calls:"call",menu:"menu",info:"info"};
+let pending=0,version=0;
+const rows=(k,v)=>k==="info"?[["1",v]]:v.map(x=>[String(k==="menu"?x[3]:x.id),x]);
+const api=async(q,o={})=>{const r=await fetch(SB_URL.replace(/\/$/,"")+"/rest/v1/docs"+q,{...o,headers:{apikey:SB_KEY,"Content-Type":"application/json",...o.headers}});if(!r.ok)throw new Error(r.status);return o.method?null:r.json()};
+function warn(t){let w=document.getElementById("net");if(!w){w=document.createElement("p");w.id="net";w.setAttribute("role","alert");w.style.cssText="position:fixed;left:8px;bottom:8px;z-index:20;background:#b3201b;padding:6px 10px;border-radius:8px";document.body.append(w)}w.textContent=t;w.hidden=!t}
+function put(k,v){
+ const kind=kinds[k];if(!kind||!SB_URL)return store(k,v);
+ const old=new Map(get(k,null)?rows(k,get(k)).map(([i,x])=>[i,JSON.stringify(x)]):[]),now=rows(k,v);
+ const changed=now.filter(([i,x])=>old.get(i)!==JSON.stringify(x)).map(([id,data])=>({kind,id,data}));
+ const ids=new Set(now.map(x=>x[0])),gone=[...old.keys()].filter(i=>!ids.has(i));
+ const ok=store(k,v);version++;pending++;
+ Promise.all([changed.length&&api("",{method:"POST",headers:{Prefer:"resolution=merge-duplicates"},body:JSON.stringify(changed)}),...gone.map(i=>api(`?kind=eq.${kind}&id=eq.${i}`,{method:"DELETE"}))])
+  .then(()=>warn(""),()=>warn("Not sent. Check the internet and try again.")).finally(()=>pending--);
+ return ok;
+}
+async function pull(all){
+ if(!SB_URL||pending)return;const seen=version;
+ try{
+  const data=await api("?select=kind,id,data&order=id&kind=in.("+(all?"order,call,menu,info":"order,call")+")");
+  if(seen!==version||pending)return;
+  let changed=false;
+  for(const k of all?Object.keys(kinds):["orders","calls"]){
+   let v=data.filter(r=>r.kind===kinds[k]).map(r=>r.data);
+   if(k==="info")v=v[0];
+   if(k==="menu"&&!v.length)v=undefined;
+   const next=v===undefined?null:JSON.stringify(v);
+   if(next&&next!==localStorage.getItem(k)){localStorage.setItem(k,next);changed=true}
+  }
+  warn("");
+  if(changed&&!["#owner","#items"].includes(location.hash)){load();draw()}
+ }catch(e){warn("Cannot reach the database.")}
+}
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 let orders,calls,info,mine=get("mine",[]),staff=get("staff",0),cart={},table=get("table",4),note="",changing=false,audio;
-function load(){orders=get("orders",[]);calls=get("calls",[]);info=get("info",{name:"Demo Café",about:"Fresh food, made to order.",photos:[]})}
+function load(){menu=get("menu",first);orders=get("orders",[]);calls=get("calls",[]);info=get("info",{name:"Demo Café",about:"Fresh food, made to order.",photos:[]})}
 const go=h=>{if(location.hash==="#"+h)draw();else location.hash=h};
 const nav=(to,label,cls="")=>`<button class="${cls}" data-go="${to}">${label}</button>`;
 const tables=()=>`<p><label>Table <select id="table">${[1,2,3,4,5,6].map(n=>`<option ${n===table?"selected":""}>${n}</option>`).join("")}</select></label></p>`;
@@ -44,19 +96,25 @@ function customer(v){
  if(act.length)table=act[act.length-1].table;
  if(v==="call")return back+`<h1>Call waiter</h1>${act.length?`<p>Table ${table}</p>`:tables()}<button class="bell" id="ring" aria-label="Ring for the waiter">🔔</button><p role="status">${note}</p>`;
  if(v==="about")return back+`<h1>${esc(info.name)}</h1><p style="white-space:pre-line">${esc(info.about)}</p>`+(info.photos.map(p=>`<img src="${p}" alt="Restaurant photo">`).join("")||"<p>Photos coming soon.</p>");
- if(v!=="menu"&&v!=="add")return `<h1>${esc(info.name)}</h1>`+nav("menu",act.length?"Menu and my order":"Menu","big")+nav("call","Call waiter","big")+nav("about","About the restaurant","big");
+ if(v!=="menu"&&v!=="add")return `<section class="hero"><div class="bg" style="${info.photos[0]?`background-image:url(${info.photos[0]})`:""}"></div><h1>${esc(info.name)}</h1><div class="plate"></div><div class="light"></div><p class="hint">Scroll ↓</p></section>`+nav("menu",act.length?"Menu and my order":"Menu","big")+nav("call","Call waiter","big")+nav("about","About the restaurant","big")+`<section class="explode"><h1>Inside our dosa</h1><div style="height:50px"></div>`+[["Coriander","#2f6b2a"],["Chutney","#8c2f12"],["Potato masala","#b98a16"],["Crisp dosa","#a4561c"],["Steel plate","#6d625c"]].map(([n,c],i)=>`<div class="layer" style="--k:${i};background:${c};z-index:${9-i}"><span>${n}</span></div>`).join("")+`<div style="height:230px"></div></section>`;
  if(act.length&&v==="menu")return back+`<h1>Your order</h1><p>Table ${table}</p>`+act.map(o=>`<div class="ticket"><b>${status(o)}</b><div>${o.items.join(", ")}</div></div>`).join("")+nav("add","Add more items","main")+(open.length?`<button class="main" id="chg">Change table</button><p>${changing?[1,2,3,4,5,6].filter(n=>n!==table).map(n=>`<button data-to="${n}">Table ${n}</button>`).join(" "):""}</p>`:"")+`<p role="status">${note}</p>`+fab;
- const total=menu.reduce((t,m,i)=>t+m[1]*(cart[i]||0),0);
- return (act.length?nav("menu","← My order"):back)+`<h1>Menu</h1>${act.length?`<p>Table ${table}</p>`:tables()}`+menu.map((m,i)=>`<div class="row"><div><b>${m[0]}</b><br><span class="price">₹${m[1]}</span></div><div>${cart[i]?`<button data-i="${i}" data-d="-1" aria-label="Remove one ${m[0]}">−</button> ${cart[i]} `:""}<button data-i="${i}" data-d="1" aria-label="Add ${m[0]}">+</button></div></div>`).join("")+`<button class="main" id="place" ${total?"":"disabled"}>Place order, ₹${total}</button>`+fab;
+ const total=menu.reduce((t,m,i)=>t+m[1]*(cart[m[3]]||0),0);
+ return (act.length?nav("menu","← My order"):back)+`<h1>Menu</h1>${act.length?`<p>Table ${table}</p>`:tables()}`+menu.map(m=>{const i=m[3];return `<div class="row">${m[2]?`<img class="thumb" src="${m[2]}" alt="">`:""}<div class="grow"><b>${esc(m[0])}</b><br><span class="price">₹${m[1]}</span></div><div>${cart[i]?`<button data-i="${i}" data-d="-1" aria-label="Remove one">−</button> ${cart[i]} `:""}<button data-i="${i}" data-d="1" aria-label="Add">+</button></div></div>`}).join("")+`<button class="main" id="place" ${total?"":"disabled"}>Place order, ₹${total}</button>`+fab;
 }
 function kitchen(v){
  if(!staff)return `<h1>Staff login</h1><p><label>Login ID<br><input id="uid" autocomplete="username"></label></p><p><label>Password<br><input id="pin" type="password" autocomplete="current-password"></label></p><p><label><input id="keep" type="checkbox"> Keep me signed in on this device</label></p><button class="main" id="unlock">Log in</button><p id="err" role="status">Demo login: staff / 1234</p>`;
  if(v==="owner")return nav("kitchen","← Orders")+`<h1>About page</h1><p><label>Restaurant name<br><input id="rname" value="${esc(info.name)}"></label></p><p><label>About<br><textarea id="rabout" rows="5">${esc(info.about)}</textarea></label></p><button class="main" id="saveinfo">Save text</button><p><label>Add a photo<br><input id="photo" type="file" accept="image/*"></label></p><p id="msg" role="status">${note}</p>`+info.photos.map((p,i)=>`<img src="${p}" alt="Restaurant photo"><button data-del="${i}">Remove photo</button>`).join("");
- return `<h1>Kitchen</h1>${nav("owner","Edit About page")} <button id="out">Log out</button>`+calls.map(c=>`<div class="ticket call" role="alert"><b>🔔 Table ${c.table} is calling the waiter</b><br><button data-done="${c.id}">Done</button></div>`).join("")+(orders.map((o,i)=>`<div class="ticket"><b>Table ${o.table}, ${["New","Cooking","Ready","Served"][o.s]}</b>${o.extra?" (extra items)":""}${o.moved?` (moved from table ${o.moved})`:""}<div>${o.items.join("<br>")}</div><div>Total ₹${o.total}</div>${o.s===0?[10,20,30].map(m=>`<button data-next="${i}" data-min="${m}">Accept, ${m} min</button>`).join(" "):o.s<3?`<button data-next="${i}">${o.s===1?"Mark ready":"Mark served"}</button>`:""}</div>`).reverse().join("")||"<p>No orders yet.</p>");
+ if(v==="items")return nav("kitchen","← Orders")+`<h1>Menu items</h1><div class="ticket"><p><input id="nn" placeholder="Dish name" aria-label="Dish name"></p><p><input id="np" type="number" min="1" placeholder="Price ₹" aria-label="Price"></p><button id="additem">Add dish</button></div><p id="msg" role="status">${note}</p>`+menu.map(m=>`<div class="ticket">${m[2]?`<img class="thumb" src="${m[2]}" alt="">`:""}<p><input id="n${m[3]}" value="${esc(m[0])}" aria-label="Name"></p><p><input id="p${m[3]}" type="number" min="1" value="${m[1]}" aria-label="Price"></p><p><label>Photo<br><input type="file" accept="image/*" data-photo="${m[3]}"></label></p><button data-save="${m[3]}">Save</button> <button data-rm="${m[3]}">Delete</button></div>`).join("");
+ return `<h1>Kitchen</h1>${nav("items","Edit menu")} ${nav("owner","Edit About page")} <button id="out">Log out</button>`+calls.map(c=>`<div class="ticket call" role="alert"><b>🔔 Table ${c.table} is calling the waiter</b><br><button data-done="${c.id}">Done</button></div>`).join("")+(orders.map((o,i)=>`<div class="ticket"><b>Table ${o.table}, ${["New","Cooking","Ready","Served"][o.s]}</b>${o.extra?" (extra items)":""}${o.moved?` (moved from table ${o.moved})`:""}<div>${o.items.join("<br>")}</div><div>Total ₹${o.total}</div>${o.s===0?[10,20,30].map(m=>`<button data-next="${i}" data-min="${m}">Accept, ${m} min</button>`).join(" "):o.s<3?`<button data-next="${i}">${o.s===1?"Mark ready":"Mark served"}</button>`:""}</div>`).reverse().join("")||"<p>No orders yet.</p>");
 }
+function scene(){const h=document.querySelector(".hero"),x=document.querySelector(".explode"),c=n=>Math.max(0,Math.min(1,n));if(h)h.style.setProperty("--s",c(scrollY/innerHeight));if(x)x.style.setProperty("--e",c((innerHeight-x.getBoundingClientRect().top)/innerHeight))}
+addEventListener("scroll",scene,{passive:true});
+// Add the restaurant's real email or phone number here.
+const CONTACT="[add email or phone]";
+function terms(){return nav("home","← Home")+`<h1>Terms and privacy</h1><h3>Terms and conditions</h3><p>Orders are confirmed only when the restaurant accepts them. Waiting times are estimates. Prices are in rupees and payment is made to the restaurant. Ask the staff about taxes and charges. To change or cancel an order, speak to the staff. Please do not place false orders or waiter calls.</p><h3>Allergies</h3><p>Tell the staff about any allergy before ordering. Menu names and photos may not show every ingredient.</p><h3>Privacy policy</h3><p>We do not ask for your name or phone number. We record your table number, order, waiter calls and the time, so the restaurant can serve you. This is stored on your device and, when online ordering is connected, in our database provider (Supabase). Your browser also remembers your orders and your acceptance of these terms. Records are kept until deleted. We do not sell them.</p><h3>Questions or deletion requests</h3><p>Contact: ${esc(CONTACT)}</p><p>Last updated: 1 January 2027</p>`}
 function draw(){
  const v=location.hash.slice(1)||"home";
- document.getElementById("app").innerHTML=v==="kitchen"||v==="owner"?kitchen(v):customer(v);tick();
+ document.getElementById("app").innerHTML=["kitchen","owner","items"].includes(v)?kitchen(v):v==="terms"?terms():customer(v)+`<p class="foot">${nav("terms","Terms & Conditions · Privacy Policy","link")}</p>`+(get("accepted",0)?"":`<div class="veil" role="dialog" aria-modal="true" aria-label="Terms"><div><h3>Before you order</h3><p>By tapping Accept, you agree to our Terms and Conditions and Privacy Policy.</p>${nav("terms","Read them","link")}<button class="main" id="accept">Accept</button></div></div>`);tick();scene();
 }
 function ding(){try{audio=audio||new AudioContext();audio.resume();const o=audio.createOscillator(),g=audio.createGain(),t=audio.currentTime;o.frequency.value=1568;g.gain.setValueAtTime(.5,t);g.gain.exponentialRampToValueAtTime(.001,t+1.2);o.connect(g).connect(audio.destination);o.start(t);o.stop(t+1.2)}catch(e){}}
 document.addEventListener("click",e=>{
@@ -66,7 +124,7 @@ document.addEventListener("click",e=>{
  if(d.d){cart[d.i]=Math.max(0,(cart[d.i]||0)+ +d.d)}
  else if(b.id==="ring"){ding();if(!calls.some(c=>c.table===table)){calls.push({id:Date.now(),table});put("calls",calls)}note="The waiter has been called to table "+table+"."}
  else if(b.id==="place"){
-  const picked=menu.map((m,i)=>[m,cart[i]||0]).filter(x=>x[1]),id=Date.now();
+  const picked=menu.map(m=>[m,cart[m[3]]||0]).filter(x=>x[1]),id=Date.now();
   orders.push({id,extra:active().length>0,table,s:0,items:picked.map(([m,q])=>q+" × "+m[0]),total:picked.reduce((t,[m,q])=>t+m[1]*q,0)});
   mine.push(id);put("mine",mine);put("orders",orders);put("table",table);cart={};note="Order sent.";return go("menu")}
  else if(b.id==="chg")changing=!changing;
@@ -75,11 +133,20 @@ document.addEventListener("click",e=>{
  else if(d.done){calls=calls.filter(c=>c.id!=d.done);put("calls",calls)}
  else if(b.id==="unlock"){if($("uid").value.trim()!=="staff"||$("pin").value!=="1234"){$("err").textContent="Wrong ID or password. Use staff / 1234.";return}staff=1;if($("keep").checked)put("staff",1)}
  else if(b.id==="out"){staff=0;put("staff",0)}
+ else if(b.id==="additem"||d.save){const k=d.save||"",n=$(d.save?"n"+k:"nn").value.trim(),pr=+$(d.save?"p"+k:"np").value;
+  if(!n||!(pr>0)){$("msg").textContent="Enter a name and a price.";return}
+  if(d.save){const m=menu.find(m=>m[3]==k);if(m){m[0]=n;m[1]=pr}}else menu.push([n,pr,"",Date.now()]);
+  note=put("menu",menu)?"Saved.":"No space left."}
+ else if(d.rm){menu=menu.filter(m=>m[3]!=d.rm);put("menu",menu);note="Dish deleted."}
+ else if(b.id==="accept")put("accepted",1);
  else if(b.id==="saveinfo"){info.name=$("rname").value.trim()||"Demo Café";info.about=$("rabout").value;note=put("info",info)?"Saved.":"Could not save."}
  else if(d.del){info.photos.splice(d.del,1);put("info",info);note="Photo removed."}
  draw();
 });
+function shrink(file,w,done){const img=new Image(),url=URL.createObjectURL(file);img.onload=()=>{const c=document.createElement("canvas"),k=Math.min(1,w/img.width);c.width=img.width*k;c.height=img.height*k;c.getContext("2d").drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(url);done(c.toDataURL("image/jpeg",.7))};img.onerror=()=>{document.getElementById("msg").textContent="That file could not be read as a photo."};img.src=url}
 document.addEventListener("change",e=>{
+ const k=e.target.dataset.photo;
+ if(k&&e.target.files[0])shrink(e.target.files[0],400,src=>{load();const m=menu.find(m=>m[3]==k);if(m){m[2]=src;note=put("menu",menu)?"Photo added.":"No space left.";draw()}});
  if(e.target.id==="table"){table=+e.target.value;note="";put("table",table)}
  if(e.target.id==="photo"&&e.target.files[0]){
   const img=new Image(),url=URL.createObjectURL(e.target.files[0]);
@@ -87,7 +154,8 @@ document.addEventListener("change",e=>{
   img.onerror=()=>{document.getElementById("msg").textContent="That file could not be read as a photo."};
   img.src=url}
 });
-addEventListener("hashchange",()=>{load();draw()});
-addEventListener("storage",()=>{load();if(location.hash!=="#owner")draw()});
+addEventListener("hashchange",()=>{scrollTo(0,0);load();draw()});
+addEventListener("storage",()=>{load();if(!["#owner","#items"].includes(location.hash))draw()});
 setInterval(tick,1000);load();draw();
+let n=0;pull(true);setInterval(()=>pull(++n%10===0),3000);addEventListener("hashchange",()=>pull(true));
 </script></body></html>
