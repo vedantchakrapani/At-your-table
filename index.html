@@ -189,6 +189,7 @@ document.addEventListener("click",e=>{
  else if(d.next){const o=orders[d.next];if(d.min)o.due=Date.now()+d.min*60000;o.s++;if(o.s===2)o.early=Date.now()<o.due;if(o.s===3)o.done=Date.now();put("orders",orders)}
  else if(d.done){calls=calls.filter(c=>c.id!=d.done);put("calls",calls)}
  else if(b.id==="unlock"||b.id==="signup"){const email=$("uid").value.trim(),password=$("pin").value,make=b.id==="signup";
+  if(!email.includes("@")||password.length<6){$("err").textContent="अपना ईमेल और कम से कम 6 अक्षर का पासवर्ड लिखें।";return}
   auth(make?"signup":"token?grant_type=password",{email,password}).then(j=>{if(!j.access_token){$("err").textContent="Check your email to confirm, then log in.";return}staff=1;load();draw();pull(true)},x=>$("err").textContent=x.message);return}
  else if(b.id==="out"){setSess(null);staff=0;location.reload();return}
  else if(b.id==="saveinfo"){info.name=$("rname").value.trim()||"Demo Café";info.about=$("rabout").value;info.upi=$("upi").value.trim();note=put("info",info)?"Saved.":"Could not save."}
