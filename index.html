@@ -261,6 +261,23 @@ body:before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;bac
 </head>
 <body><div id="app"><div class="loading">Loading At your table…</div></div>
 <aside id="cookie-banner" class="cookie-banner" role="dialog" aria-label="Cookie preferences"><div class="cookie-copy"><strong>Privacy choices</strong><p>We use essential browser storage to keep At your table working and remember your choice. No advertising or analytics cookies are currently enabled. Read our <a href="#/privacy" style="color:#f1eee8;text-decoration:underline">Privacy Policy</a>.</p></div><div class="cookie-actions"><button type="button" id="cookie-settings-btn">Details</button><button type="button" id="cookie-reject">Reject optional</button><button type="button" class="cookie-primary" id="cookie-accept">Accept</button></div><div class="cookie-settings" id="cookie-details"><strong>Essential storage</strong> — always active where required for login, security, order tracking and remembering this choice.<br><strong>Optional analytics/marketing</strong> — currently off and not loaded. Accept does not enable optional trackers.</div></aside>
+<script>
+(function(){
+  var app=document.getElementById('app');
+  var timer=setTimeout(function(){
+    if(app && app.querySelector('.loading')){
+      app.innerHTML='<main class="wrap"><h1>At your table could not start</h1><p>The app script did not finish loading. Check your internet connection, then reload. If this keeps happening, share this message with support.</p></main>';
+    }
+  },15000);
+  window.addEventListener('error',function(e){
+    if(app && app.querySelector('.loading')){
+      clearTimeout(timer);
+      app.innerHTML='<main class="wrap"><h1>At your table could not start</h1><p>There was a script loading error. Please check your internet connection and reload.</p><p class="smalltext muted">'+String(e.message||'Script error').replace(/[<>&]/g,'')+'</p></main>';
+    }
+  },true);
+  window.__atyClearStartupWatchdog=function(){clearTimeout(timer)};
+})();
+</script>
 <script type="module">
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
 
